@@ -2,54 +2,30 @@
 # Version: 1
 # Date: 2026-02-01
 # Language: Python
-# Platform: Local CLI (Python script)
+# Platform: Library (use run(time, signal, ...) with caller-provided data)
 #
 # Description: This code performs fatigue cycle counting using the Hayes
-# range-pair method (ASTM E1049 style). It reads time-series load data from
-# a CSV file, identifies turning points, counts half and full cycles, and
-# provides CSV outputs plus optional visualizations.
+# range-pair method (ASTM E1049 style). Call run(time, signal, ...) with
+# time and signal arrays to extract turning points, count half and full
+# cycles, and optionally export to CSV or generate plots.
 #
 # Sources: This code is based on standard fatigue analysis techniques that
-# come from ASTM sources and related literature. Code modifications and some
-# writing done by Google Collab AI Assistant Gemini.
+# come from ASTM sources and related literature.
 #
 # Authors: Daniyal Siddiquie and Ali P. Gordon
 #
 # Code Outline:
-# 1. Import necessary libraries.
-# 2. Load data from a CSV file.
-# 3. Extract turning points (peaks and valleys).
-# 4. Perform Hayes range-pair counting:
-#    - Use a stack-based comparison of adjacent ranges.
-#    - Count full cycles and half cycles.
-#    - Store range, mean, and index information per cycle.
-# 5. Export cycle results to CSV (optionally append).
-# 6. Generate plots (optional):
-#    - Signal with turning points and cycle markers.
-#    - Histogram of cycle ranges.
-# 7. Record end time and print timing results.
-#
-# Input: A CSV file with at least two columns: 'Time' and 'Signal'.
-# Output:
-# - hayes_cycles.csv: DataFrame of cycles with range, mean, and count.
-# - hayes_cycles.png: Signal plot with cycles (optional).
-# - hayes_cycles_hist.png: Histogram of cycle ranges (optional).
+# 1. run(time, signal, ...) — main entry: extract turning points, count cycles,
+#    optionally export CSV and plot.
+# 2. turning_points_with_index(signal) — peaks and valleys.
+# 3. hayes_cycle_counting(tp_idx, tp_val) — stack-based Hayes counting.
+# 4. plot_hayes_cycles(...) / export_cycles(...) — optional output.
 
-import argparse
-import time
+from typing import List, Optional
 
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
-
-
-def _normalize_columns(df):
-    cols = {c.lower(): c for c in df.columns}
-    if "time" in cols and "signal" in cols:
-        return cols["time"], cols["signal"]
-    if len(df.columns) >= 2:
-        return df.columns[0], df.columns[1]
-    raise ValueError("CSV must contain at least two columns (Time, Signal).")
 
 
 def turning_points_with_index(signal):
@@ -194,38 +170,69 @@ def export_cycles(cycles, output_csv, append_csv=None):
     return df_cycles
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Hayes cycle counting on time-series data.")
-    parser.add_argument("csv_path", help="Path to CSV file with Time and Signal columns.")
-    parser.add_argument("--output-csv", default="hayes_cycles.csv", help="Output CSV file.")
-    parser.add_argument("--append-csv", default=None, help="Append results to this CSV.")
-    parser.add_argument("--plot", action="store_true", help="Generate plots.")
-    parser.add_argument("--plot-path", default="hayes_cycles.png", help="Plot image path.")
-    parser.add_argument("--bins", type=int, default=20, help="Histogram bins.")
-    args = parser.parse_args()
+def run(
+    time: np.ndarray,
+    signal: np.ndarray,
+    do_plot: bool = False,
+    output_csv: Optional[str] = None,
+    append_csv: Optional[str] = None,
+    plot_path: str = "hayes_cycles.png",
+    bins: int = 20,
+) -> List[dict]:
+    """
+    Convenience wrapper to run the full Hayes cycle counting workflow.
 
-    start_time = time.time()
+    PIPELINE
+      1) Extract turning points from signal
+      2) Perform Hayes range-pair cycle counting
+      3) Optionally export to CSV and/or generate plots
 
-    df = pd.read_csv(args.csv_path)
-    time_col, signal_col = _normalize_columns(df)
-    time_data = df[time_col].to_numpy()
-    signal = df[signal_col].to_numpy()
+    INPUTS
+      time : array-like, shape (N,)
+          Time or sample index vector.
 
-    if len(time_data) != len(signal):
-        raise ValueError("Time and Signal lengths do not match.")
-    if len(signal) == 0:
-        raise ValueError("Signal is empty.")
+      signal : array-like, shape (N,)
+          Signal values (stress, strain, load, etc.).
+
+      do_plot : bool
+          If True, generates signal + turning points plot and range histogram.
+
+      output_csv : str or None
+          If set, save cycles to this CSV file.
+
+      append_csv : str or None
+          If set, append cycles to this CSV (e.g. for multi-method comparison).
+
+      plot_path : str
+          Path for the main plot image (histogram gets _hist suffix).
+
+      bins : int
+          Number of bins for the cycle range histogram.
+
+    OUTPUT
+      cycles : list of dicts with keys Range, Mean, Count, StartIndex, EndIndex
+          Hayes-counted cycles suitable for fatigue damage analysis.
+
+    EXAMPLE
+      time_data = df["Time"].to_numpy()
+      signal = df["Signal"].to_numpy()
+      cycles = run(time_data, signal, do_plot=True, output_csv="hayes_cycles.csv")
+    """
+    time = np.asarray(time, dtype=float).ravel()
+    signal = np.asarray(signal, dtype=float).ravel()
+
+    if time.size != signal.size:
+        raise ValueError("time and signal must have the same length")
+    if signal.size == 0:
+        raise ValueError("signal must be non-empty")
 
     tp_idx, tp_val = turning_points_with_index(signal)
     cycles = hayes_cycle_counting(tp_idx, tp_val)
-    export_cycles(cycles, args.output_csv, args.append_csv)
 
-    if args.plot:
-        plot_hayes_cycles(time_data, signal, tp_idx, tp_val, cycles, args.plot_path, bins=args.bins)
+    if output_csv:
+        export_cycles(cycles, output_csv, append_csv=append_csv)
 
-    elapsed = time.time() - start_time
-    print(f"Processed {len(signal)} points, extracted {len(cycles)} cycles in {elapsed:.3f}s")
+    if do_plot:
+        plot_hayes_cycles(time, signal, tp_idx, tp_val, cycles, plot_path, bins=bins)
 
-
-if __name__ == "__main__":
-    main()
+    return cycles
