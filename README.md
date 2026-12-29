@@ -1,6 +1,6 @@
 # Cycle counting modeling tool
 
-Python cycle counting scripts and sample load histories for fatigue analysis, part of Fatigue Fracture, led by Dr. Ali P. Gordon (2026). Dr. Ali P. Gordon led the project and helped with feedback and resources, while Daniyal Siddiquie and Drew Takeda from the University of Central Florida wrote the code.
+Python cycle counting scripts and sample load histories for fatigue analysis, part of Fatigue Fracture, led by Dr. Ali P. Gordon (2025). Dr. Ali P. Gordon led the project and helped with feedback and resources, while I (Daniyal Siddiquie) and Drew Takeda from the University of Central Florida wrote the code.
 
 The tool runs on Fatigue Fracture. You upload a load history, choose a counting method, and it shows the counted cycles. Example histories for an ankle load and a sawtooth load can be downloaded from that page. The public GitHub repository includes the Python counting scripts and 29 sample load histories.
 
